@@ -1,0 +1,89 @@
+name: PRIME TV iOS (IPA non firmato)
+
+# Compila PRIME TV per iPhone su macOS e pubblica l'IPA non firmato
+# nella release "ios-latest". L'IPA va firmato sul proprio iPhone con
+# AltStore/SideStore usando il proprio Apple ID (vedi README).
+# Su iOS non esiste un'installazione diretta tipo APK/Downloader.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Scarica sorgenti
+        uses: actions/checkout@v4
+
+      - name: Ripristina icona app
+        run: |
+          base64 -D -i PrimeTV/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64 \
+            -o PrimeTV/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          test -s PrimeTV/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+
+      - name: Genera progetto Xcode
+        run: xcodegen generate
+
+      - name: Mostra versioni strumenti
+        run: |
+          xcodebuild -version
+          xcodegen --version
+
+      - name: Compila per iPhone (senza firma)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PrimeTV.xcodeproj \
+            -scheme PrimeTV \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Impacchetta IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PrimeTV.app"
+          test -d "$APP_PATH"
+          rm -rf Payload PrimeTV.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry PrimeTV.ipa Payload
+          ls -lh PrimeTV.ipa
+          unzip -l PrimeTV.ipa | head -30
+
+      - name: Carica IPA come artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrimeTV-ipa
+          path: PrimeTV.ipa
+
+      - name: Pubblica/aggiorna release ios-latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="PRIME TV per iPhone (IPA non firmato). Installazione con AltStore/SideStore firmando con il proprio Apple ID: vedi README. Con Apple ID gratuito la firma dura 7 giorni e va rinnovata. Aggiornato automaticamente a ogni push su main."
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release upload ios-latest PrimeTV.ipa --clobber
+            gh release edit ios-latest --title "PRIME TV iOS" --notes "$NOTES"
+          else
+            gh release create ios-latest PrimeTV.ipa \
+              --title "PRIME TV iOS" \
+              --notes "$NOTES"
+          fi
+          gh release view ios-latest
