@@ -37,5 +37,14 @@ workflows:
           cp -R "$APP_PATH" Payload/
           zip -qry PrimeTV.ipa Payload
           ls -lh PrimeTV.ipa
+      - name: Pubblica IPA su branch download
+        script: |
+          git config user.email "primetv-app@users.noreply.github.com"
+          git config user.name "PRIME TV"
+          git checkout --orphan download-tmp
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f PrimeTV.ipa
+          git commit -m "PRIME TV iOS IPA"
+          git push -f origin download-tmp:download
     artifacts:
       - PrimeTV.ipa
