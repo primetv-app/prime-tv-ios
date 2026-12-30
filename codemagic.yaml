@@ -1,0 +1,41 @@
+workflows:
+  ios-ipa:
+    name: PRIME TV iOS IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Ripristina icona app
+        script: |
+          base64 -D -i PrimeTV/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64 \
+            -o PrimeTV/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+      - name: Installa XcodeGen e genera progetto
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compila per iPhone (senza firma)
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project PrimeTV.xcodeproj \
+            -scheme PrimeTV \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Impacchetta IPA
+        script: |
+          APP_PATH="build/Build/Products/Release-iphoneos/PrimeTV.app"
+          test -d "$APP_PATH"
+          rm -rf Payload PrimeTV.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry PrimeTV.ipa Payload
+          ls -lh PrimeTV.ipa
+    artifacts:
+      - PrimeTV.ipa
